@@ -1,16 +1,86 @@
-compatibility_date = "2023-10-16"
-main = "src/index.ts"
+# r2-webdav hardened deployment template.
+# One Worker + one R2 bucket + one independent password per application
+# (see SECURITY-HARDENING.md). Deploy each env separately, e.g.
+#   wrangler deploy --env enpass
+# and set its secrets BEFORE exposing it (the Worker is fail-closed
+# until USERNAME/PASSWORD are set, PASSWORD >= 16 chars):
+#   wrangler secret put USERNAME --env enpass
+#   wrangler secret put PASSWORD --env enpass
+
 name = "r2-webdav"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+# No nodejs_compat: the Worker uses only standard Web APIs.
 
-compatibility_flags = ["nodejs_compat"]
+# Do not expose the default *.workers.dev hostname; bind a custom
+# domain per instance instead (uncomment and adjust routes).
+workers_dev = false
+# routes = [{ pattern = "dav.example.com", custom_domain = true }]
 
-# Bind an R2 Bucket. Use R2 to store arbitrarily large blobs of data, such as files.
-# Docs: https://developers.cloudflare.com/r2/api/workers/workers-api-usage/
+# Request logs contain file paths; keep observability off unless debugging.
+[observability]
+enabled = false
+
+[vars]
+# Per-file upload cap (bytes). Raise if a vault legitimately exceeds it;
+# hard ceiling is the Cloudflare request-body limit (~100 MB).
+MAX_UPLOAD_BYTES = "33554432"
+# Optional total-storage quota (bytes); unset = unlimited. Enabling it
+# costs a full bucket listing per PUT.
+# MAX_STORAGE_BYTES = "1073741824"
+# Cap on entries in one recursive listing/operation; exceeding it fails
+# loudly (507) instead of silently truncating.
+MAX_LIST_ENTRIES = "20000"
+
 [[r2_buckets]]
-binding = "bucket" # <~ valid JavaScript variable name
+binding = "bucket"
 bucket_name = "webdav"
 
-# Docs: https://developers.cloudflare.com/workers/observability/logs/workers-logs/#enable-workers-logs
-[observability]
-enabled = true
-head_sampling_rate = 1
+# Optional: rate-limit failed authentication per client IP.
+# [[unsafe.bindings]]
+# name = "AUTH_RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1001"
+# simple = { limit = 10, period = 60 }
+
+# --- Per-application instances -------------------------------------------
+# Each env needs its own bucket, route, secrets and rate-limit namespace.
+
+# [env.enpass]
+# name = "r2-webdav-enpass"
+# workers_dev = false
+# routes = [{ pattern = "dav-enpass.example.com", custom_domain = true }]
+# [[env.enpass.r2_buckets]]
+# binding = "bucket"
+# bucket_name = "webdav-enpass"
+# [[env.enpass.unsafe.bindings]]
+# name = "AUTH_RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1002"
+# simple = { limit = 10, period = 60 }
+
+# [env.agent2api]
+# name = "r2-webdav-agent2api"
+# workers_dev = false
+# routes = [{ pattern = "dav-agent2api.example.com", custom_domain = true }]
+# [[env.agent2api.r2_buckets]]
+# binding = "bucket"
+# bucket_name = "webdav-agent2api"
+# [[env.agent2api.unsafe.bindings]]
+# name = "AUTH_RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1003"
+# simple = { limit = 10, period = 60 }
+
+# [env.plugins]
+# name = "r2-webdav-plugins"
+# workers_dev = false
+# routes = [{ pattern = "dav-plugins.example.com", custom_domain = true }]
+# [[env.plugins.r2_buckets]]
+# binding = "bucket"
+# bucket_name = "webdav-plugins"
+# [[env.plugins.unsafe.bindings]]
+# name = "AUTH_RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1004"
+# simple = { limit = 10, period = 60 }

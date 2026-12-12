@@ -7,7 +7,9 @@
 		"dev": "wrangler dev",
 		"start": "wrangler dev",
 		"format": "prettier . --write",
-		"format:check": "prettier . --check"
+		"format:check": "prettier . --check",
+		"typecheck": "tsc --noEmit",
+		"test": "esbuild src/index.ts --bundle --format=esm --platform=node --outfile=test/.worker.bundle.mjs && node --test test/hardening.test.mjs"
 	},
 	"devDependencies": {
 		"@cloudflare/workers-types": "*",
@@ -17,6 +19,6 @@
 	},
 	"type": "module",
 	"dependencies": {
-		"@xmldom/xmldom": "^0.8.11"
+		"@xmldom/xmldom": "^0.8.15"
 	}
 }
